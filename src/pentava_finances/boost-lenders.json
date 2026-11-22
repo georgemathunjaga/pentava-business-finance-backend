@@ -1,0 +1,113 @@
+[
+  {
+    "id": "kcb",
+    "name": "KCB Bank Kenya",
+    "product": "Merchant CashFlow Loan",
+    "description": "Short-term working capital for businesses that settle merchant payments through KCB.",
+    "checks": [
+      {
+        "label": "At least 24 months of merchant settlement through a KCB SME or Micro account",
+        "field": "kcb",
+        "minimum": 24
+      }
+    ],
+    "followUp": "KCB confirms your credit limit and required business documents.",
+    "url": "https://ke.kcbgroup.com/products/merchant-cashflow-loan"
+  },
+  {
+    "id": "equity",
+    "name": "Equity Bank Kenya",
+    "product": "Eazzy Loan",
+    "description": "Digital borrowing for customers who receive income through their Equity account.",
+    "checks": [
+      {
+        "label": "Active Equity account for at least 6 months",
+        "field": "equity",
+        "minimum": 6
+      },
+      {
+        "label": "Requested amount between KES 1,000 and KES 3,000,000",
+        "field": "amount",
+        "minimum": 1000,
+        "maximum": 3000000
+      }
+    ],
+    "followUp": "Equity also requires an active Equitel line or EazzyApp and uses your account income to establish a limit.",
+    "url": "https://equitygroupholdings.com/ke/borrow/smesmall-business/eazzy-loan/"
+  },
+  {
+    "id": "coop",
+    "name": "Co-operative Bank of Kenya",
+    "product": "Business Plus Mobile Loan",
+    "description": "A mobile loan for businesses with an active Co-op Bank business account.",
+    "checks": [
+      {
+        "label": "Active Co-op Bank business account for at least 6 months",
+        "field": "coop",
+        "minimum": 6
+      },
+      {
+        "label": "Requested amount up to KES 1,000,000",
+        "field": "amount",
+        "minimum": 1,
+        "maximum": 1000000
+      }
+    ],
+    "followUp": "Co-op Bank reviews account activity and any applicable borrowing and repayment history.",
+    "url": "https://msme.co-opbank.co.ke/business_solutions/mobile-loans/"
+  },
+  {
+    "id": "pezesha",
+    "nonBank": true,
+    "name": "Pezesha",
+    "product": "Wezesha Biashara Loan",
+    "description": "Financing for stock, business assets, working capital, or purchase orders.",
+    "checks": [
+      {
+        "label": "Business operating for at least 6 months",
+        "field": "established",
+        "minimum": 1
+      },
+      {
+        "label": "At least 6 months of M-PESA or bank statements",
+        "field": "statements",
+        "minimum": 1
+      },
+      {
+        "label": "Registered business with a valid business permit",
+        "field": "permit",
+        "minimum": 1
+      },
+      {
+        "label": "Requested amount between KES 10,000 and KES 2,000,000",
+        "field": "amount",
+        "minimum": 10000,
+        "maximum": 2000000
+      }
+    ],
+    "followUp": "Pezesha reviews your documents and sets your actual credit limit.",
+    "url": "https://pezesha.com/wezesha-biashara-loan/"
+  },
+  {
+    "id": "4g-capital",
+    "nonBank": true,
+    "name": "4G Capital",
+    "product": "UPIA Working Capital Loan",
+    "description": "A 30-day working capital loan for small businesses that need to buy stock.",
+    "checks": [
+      {
+        "label": "Business operating for at least 6 months",
+        "field": "established",
+        "minimum": 1
+      },
+      {
+        "label": "Requested amount between KES 5,000 and KES 199,999",
+        "field": "amount",
+        "minimum": 5000,
+        "maximum": 199999
+      }
+    ],
+    "followUp": "For Kenyan applicants, 4G Capital also asks for a valid ID, a permanent business, proof of ownership, and a registered Safaricom line.",
+    "url": "https://www.4g-capital.com/upia"
+  }
+]

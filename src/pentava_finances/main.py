@@ -34,6 +34,7 @@ from .webhooks import router as webhooks_router
 from .identity import router as identity_router, require_user, set_cookie
 from .transactions import router as transactions_router
 from .analysis_router import router as analysis_router
+from .business_boost import router as business_boost_router
 
 
 app = FastAPI(
@@ -48,6 +49,7 @@ app.include_router(pairing_router)
 app.include_router(businesses_router)
 app.include_router(webhooks_router)
 app.include_router(analysis_router)
+app.include_router(business_boost_router)
 
 _bearer = HTTPBearer(auto_error=False)
 

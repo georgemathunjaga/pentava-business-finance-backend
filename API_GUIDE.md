@@ -625,3 +625,14 @@ python run.py
 # or
 uvicorn pentava_finances.main:app --reload --port 8000
 ```
+
+## Business Boost
+
+All paths start at /businesses/{business_id}/business-boost. They require the signed-in business owner. POST requests use the existing session CSRF protection.
+
+- GET /lenders returns the lender products and published checks, plus whether an authorized applicant can request a live CRB score.
+- POST /eligibility accepts an integer KES amount and optional kcb, equity, coop, established, statements and permit answers. Each product returns an array of true, false or null outcomes in the same order as its catalog checks. Results are preliminary.
+- GET /assessment returns the last three completed calendar months in Nairobi time, with the source, period, per-provider records, monthly totals, spending categories and repayment assumptions. The linked business Sheet is used when configured. An optional columns query value accepts JSON with zero-based offsets for the linked sheet, such as {"date":0,"amount":1,"direction":3}. Otherwise the endpoint reads MoneyChat's encrypted transaction store, scoped to the business. Each provider preview shows up to 100 latest records while totals include all eligible records. A repayment estimate requires KES income and expense records in each month. The assumed interest rate is a planning input, rather than a lender quote.
+- POST /crb accepts identity_number and explicit consent. It returns only status, bureau and score. Status is score or no_score. A service failure yields 502 and an unconfigured lookup yields 503. Requests and scores must not be cached.
+
+Configure SPIN_MOBILE_AUTH_URL and SPIN_MOBILE_METROPOL_SUMMARY_URL using the endpoints supplied for your account, plus SPIN_MOBILE_CONSUMER_KEY and SPIN_MOBILE_CONSUMER_SECRET in server secrets. Provision SPIN_MOBILE_SUBJECT_HMAC_KEY and SPIN_MOBILE_VERIFIED_SUBJECTS, a JSON map from owner user ID to hex HMAC-SHA256 of user_id + ":" + verified_national_id under that key. Populate this map only from separately verified identities. Use approved test identities to confirm the provider contract in the sandbox before enabling a live lookup.
