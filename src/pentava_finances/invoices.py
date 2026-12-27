@@ -54,7 +54,11 @@ def _reader(headers: dict[str, int], row: list[Any]):
 
 
 def _tab(business_id: str, kind: str, default: str) -> str:
-    return ((get_business(business_id) or {}).get("record_tabs") or {}).get(kind) or default
+    business = get_business(business_id) or {}
+    chosen = (business.get("record_tabs") or {}).get(kind) or default
+    # Never the transactions tab: linked transactions there would be read as customers.
+    transactions = business.get("sheet_name") or "Transactions"
+    return default if chosen.strip().lower() == transactions.strip().lower() else chosen
 
 
 def _owed(read) -> tuple[int, int, int]:

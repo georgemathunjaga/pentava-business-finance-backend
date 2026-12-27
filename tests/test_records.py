@@ -96,3 +96,11 @@ def test_linking_several_transactions_writes_only_their_customer(client, tabs):
     response = client.post("/google/sheets/abc/records/column", json={**body, "keys": ["C3", "gone"]})
     assert response.status_code == 404
     assert tabs["Transactions"][3] == ["C3", "CUS-9"]
+
+
+def test_phone_invoices_never_read_the_transactions_tab(monkeypatch):
+    from pentava_finances import invoices
+    monkeypatch.setattr(invoices, "get_business", lambda _: {
+        "sheet_name": "Transactions", "record_tabs": {"customers": "transactions", "invoices": "Bills"}})
+    assert invoices._tab("biz", "customers", "Customers") == "Customers"
+    assert invoices._tab("biz", "invoices", "invoices") == "Bills"
