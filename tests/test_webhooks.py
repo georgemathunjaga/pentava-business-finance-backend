@@ -1,5 +1,7 @@
+import httplib2
 import pytest
 from fastapi.testclient import TestClient
+from googleapiclient.errors import HttpError
 
 from pentava_finances import google_sheets, storage
 from pentava_finances.device_tokens import issue_device_tokens
@@ -266,6 +268,25 @@ def test_only_unpaid_invoices_are_listed(client, invoices):
         "number": "INV-1", "customer": "Jane Wanjiru", "phone": "0712345678", "items": "Cement",
         "currency": "KES", "total_minor": 450000, "balance_minor": 450000,
         "issued": "2026-11-01", "due": "2026-11-30"}]
+
+
+def test_a_sheet_without_an_invoices_tab_owes_nothing(client, invoices, sheets, monkeypatch):
+    def get(spreadsheet_id, sheet_range, user_id, *, formulas=False):
+        if "invoices" in sheet_range and "invoices" not in sheets.tabs:
+            raise HttpError(httplib2.Response({"status": 400}), b"Unable to parse range")
+        return sheets.get(spreadsheet_id, sheet_range, user_id, formulas=formulas)
+
+    monkeypatch.setattr(google_sheets, "get_sheet_values", get)
+    monkeypatch.setattr(google_sheets, "get_spreadsheet", lambda *_: {
+        "sheets": [{"properties": {"title": title}} for title in sheets.tabs]})
+    del sheets.tabs["invoices"]
+    response = client.get("/moneychat/invoices/open", headers=phone(BOTH))
+    assert response.json() == {"items": [], "used_references": []}
+    # A tab that is there and still cannot be read is not the same thing.
+    sheets.tabs["Invoices"] = []
+    monkeypatch.setattr(google_sheets, "get_sheet_values", lambda *_, **__: (_ for _ in ()).throw(
+        HttpError(httplib2.Response({"status": 400}), b"")))
+    assert client.get("/moneychat/invoices/open", headers=phone(BOTH)).status_code == 422
 
 
 def test_a_phone_linked_before_invoices_must_ask_again(client, invoices):

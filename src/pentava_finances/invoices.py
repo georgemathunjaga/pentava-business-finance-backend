@@ -10,6 +10,7 @@ from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException
 from fastapi.concurrency import run_in_threadpool
+from googleapiclient.errors import HttpError
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import google_sheets
@@ -35,8 +36,20 @@ def _minor(value: Any) -> int:
     return int((amount * 100).to_integral_value()) if amount.is_finite() else 0
 
 
+def _has_tab(to: Destination, tab: str) -> bool:
+    book = google_sheets.get_spreadsheet(to.spreadsheet_id, to.owner_id)
+    return any(str(sheet["properties"]["title"]).lower() == tab.lower() for sheet in book.get("sheets", []))
+
+
 def _table(to: Destination, tab: str) -> tuple[dict[str, int], list[list[Any]]]:
-    values = google_sheets.get_sheet_values(to.spreadsheet_id, tab_range(tab), to.owner_id).get("values", [])
+    """The headings and rows of a tab. A tab not made yet has neither."""
+    try:
+        values = google_sheets.get_sheet_values(to.spreadsheet_id, tab_range(tab), to.owner_id).get("values", [])
+    except HttpError as error:
+        # Google answers 400 to a range on a tab that is not there.
+        if not error.resp or error.resp.status != 400 or _has_tab(to, tab):
+            raise
+        return {}, []
     if not values:
         return {}, []
     headers = {str(header).strip().lower(): i for i, header in reversed(list(enumerate(values[0])))}
