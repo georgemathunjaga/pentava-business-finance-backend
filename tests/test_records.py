@@ -85,3 +85,14 @@ def test_refuses_rather_than_guessing(client, tabs):
     assert change(client, "INV-3", Sent_On="today").status_code == 422
     assert change(client, "INV-3", Status="Paid").status_code == 422
     assert tabs["invoices"][3] == ["INV-3", "=A1"]
+
+
+def test_linking_several_transactions_writes_only_their_customer(client, tabs):
+    tabs["Transactions"] = [["Reference", "Customer ID"], ["A1"], ["B2"], ["C3", "CUS-9"]]
+    body = {"tab": "Transactions", "key_column": "Reference", "column": "Customer ID", "value": "CUS-1"}
+    response = client.post("/google/sheets/abc/records/column", json={**body, "keys": ["A1", "B2"]})
+    assert response.json()["rows"] == 2
+    assert tabs["Transactions"][1:] == [["A1", "CUS-1"], ["B2", "CUS-1"], ["C3", "CUS-9"]]
+    response = client.post("/google/sheets/abc/records/column", json={**body, "keys": ["C3", "gone"]})
+    assert response.status_code == 404
+    assert tabs["Transactions"][3] == ["C3", "CUS-9"]
