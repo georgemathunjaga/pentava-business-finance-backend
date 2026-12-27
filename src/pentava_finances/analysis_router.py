@@ -23,6 +23,8 @@ from .financial_agent import FinancialAgent
 from .google_auth import GoogleNotConnectedError
 from .identity import User, require_user
 from .reports import fetch_transactions
+from .sheet_columns import SheetColumnsError
+from .storage import list_user_businesses
 
 router = APIRouter(prefix="/analysis", tags=["Financial Analysis"])
 
@@ -106,7 +108,14 @@ async def analyze_sheet(
     row matching the standard transaction columns.
     """
     try:
-        transactions = fetch_transactions(spreadsheet_id, sheet_name, user.id)
+        mapping = next((
+            business.get("column_mapping") for business in list_user_businesses(user.id)
+            if (business.get("spreadsheet_id"), business.get("sheet_name") or "Transactions")
+            == (spreadsheet_id, sheet_name)
+        ), None)
+        transactions = fetch_transactions(spreadsheet_id, sheet_name, user.id, mapping)
+    except SheetColumnsError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
     except GoogleConfigurationError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     except GoogleNotConnectedError as error:

@@ -85,6 +85,24 @@ def issue_session(user_id, response, request):
     return csrf
 
 
+def device_from_bearer(authorization: str) -> tuple[User, dict]:
+    """The owner a linked phone acts for, and the phone's own record."""
+    import jwt
+    from .device_tokens import verify_device_token
+    from .storage import get_device
+    scheme, _, token = authorization.partition(' ')
+    if scheme.lower() != 'bearer':
+        raise HTTPException(401, 'A device access token is required.')
+    try:
+        claims = verify_device_token(token, 'access')
+    except jwt.InvalidTokenError as error:
+        raise HTTPException(401, 'Device token is invalid or expired.') from error
+    device = get_device(claims.get('device_id'))
+    if not device or device.get('status') == 'revoked' or device.get('user_id') != claims.get('user_id') or device.get('business_id') != claims.get('business_id'):
+        raise HTTPException(401, 'Device connection is no longer valid.')
+    return User(id=claims['user_id'], device_id=device['id'], business_id=device['business_id']), device
+
+
 async def require_user(request: Request) -> User:
     token = request.cookies.get(SESSION_COOKIE, '')
     if token:
@@ -100,20 +118,11 @@ async def require_user(request: Request) -> User:
     # A phone uses its own scoped device token, never a browser session token.
     bearer = request.headers.get('authorization', '')
     if bearer.startswith('Bearer '):
-        import jwt
-        from .device_tokens import verify_device_token
-        from .storage import get_device
-        try:
-            claims = verify_device_token(bearer[7:], 'access')
-        except jwt.InvalidTokenError as error:
-            raise HTTPException(401, 'Device token is invalid or expired.') from error
-        device = get_device(claims.get('device_id'))
-        if not device or device.get('status') == 'revoked' or device.get('user_id') != claims.get('user_id') or device.get('business_id') != claims.get('business_id'):
-            raise HTTPException(401, 'Device connection is no longer valid.')
+        user, _ = device_from_bearer(bearer)
         allowed = request.method == 'POST' and request.url.path == '/transactions/from-client' or request.method == 'PUT' and request.url.path.startswith('/transactions/') and request.url.path.endswith('/from-client')
         if not allowed:
             raise HTTPException(403, 'This device credential does not permit this action.')
-        return User(id=claims['user_id'], device_id=device['id'], business_id=device['business_id'])
+        return user
     raise HTTPException(401, 'Sign in with Google to continue.')
 
 

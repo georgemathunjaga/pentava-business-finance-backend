@@ -6,13 +6,15 @@ from typing import Any
 import jwt as pyjwt
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .device_tokens import DEVICE_ACCESS_TTL, issue_device_tokens, verify_device_token
 from .pairing import PAIRING_TTL, PairingSession, create_pairing_session, get_session
 from .identity import User, require_user
+from .invoices import PERMISSIONS as INVOICE_PERMISSIONS
 from .transaction_events import transaction_event_stream
 from .reports import compute_report, fetch_transactions
+from .sheet_columns import FIELDS, SheetColumnsError
 
 from .storage import (
     create_business,
@@ -29,6 +31,9 @@ from .storage import (
 pairing_router = APIRouter(tags=["Pairing"])
 businesses_router = APIRouter(prefix="/businesses", tags=["Businesses"])
 bearer_scheme = HTTPBearer(auto_error=False)
+
+# What the owner is asked to agree to on the phone.
+DEVICE_PERMISSIONS = ["transactions:ingest", "sync:status", *INVOICE_PERMISSIONS]
 
 
 # ── Auth helpers ──────────────────────────────────────────────────────────────
@@ -74,6 +79,24 @@ class PatchBusinessRequest(BaseModel):
     week_starts_on: str | None = None
     spreadsheet_id: str | None = None
     sheet_name: str | None = None
+    # The column of each field as chosen in Data setup, -1 to leave it out.
+    column_mapping: dict[str, int] | None = None
+    # The tabs that hold the invoices and the customers.
+    record_tabs: dict[str, str] | None = None
+
+    @field_validator("column_mapping")
+    @classmethod
+    def _known_columns(cls, value):
+        if value and any(key not in FIELDS or not -1 <= index <= 18277 for key, index in value.items()):
+            raise ValueError("Unknown column")
+        return value
+
+    @field_validator("record_tabs")
+    @classmethod
+    def _known_tabs(cls, value):
+        if value and any(key not in ("invoices", "customers") or len(tab) > 100 for key, tab in value.items()):
+            raise ValueError("Unknown tab")
+        return value
 
 
 # ── Business endpoints ────────────────────────────────────────────────────────
@@ -115,7 +138,12 @@ async def patch_business_endpoint(
     user: User = Depends(_require_web_user),
 ) -> dict[str, Any]:
     biz = _assert_owned(business_id, user.id)
-    biz.update(body.model_dump(exclude_none=True))
+    changes = body.model_dump(exclude_none=True)
+    if any(key in changes and changes[key] != biz.get(key) for key in ("spreadsheet_id", "sheet_name")):
+        # Columns chosen for another sheet say nothing about this one.
+        biz.pop("column_mapping", None)
+        biz.pop("record_tabs", None)
+    biz.update(changes)
     return update_business(biz)
 
 
@@ -173,7 +201,10 @@ async def get_business_reports(
     from google.auth.exceptions import GoogleAuthError
 
     try:
-        transactions = fetch_transactions(sid, sname, user.id)
+        own_sheet = (sid, sname) == (biz.get("spreadsheet_id"), biz.get("sheet_name") or "Transactions")
+        transactions = fetch_transactions(sid, sname, user.id, biz.get("column_mapping") if own_sheet else None)
+    except SheetColumnsError as e:
+        raise HTTPException(status_code=422, detail=str(e))
     except GoogleNotConnectedError:
         raise HTTPException(status_code=401, detail="Google account is not connected.")
     except GoogleConfigurationError as e:
@@ -294,7 +325,7 @@ async def resolve_pairing_session(body: ResolveRequest) -> dict[str, Any]:
             "id": session.business_id,
             "name": biz.get("name", "") if biz else session.business_name,
         },
-        "requested_permissions": ["transactions:ingest", "sync:status"],
+        "requested_permissions": DEVICE_PERMISSIONS,
         "expires_at": datetime.fromtimestamp(session.expires_at, tz=timezone.utc).isoformat(),
     }
 
@@ -320,6 +351,7 @@ async def approve_pairing_session(
         "platform": dev_info.get("platform"),
         "app_version": dev_info.get("app_version"),
         "status": "connected",
+        "permissions": DEVICE_PERMISSIONS,
         "linked_at": _now_iso(),
         "last_seen_at": _now_iso(),
     }

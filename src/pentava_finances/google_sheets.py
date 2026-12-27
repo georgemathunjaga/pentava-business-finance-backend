@@ -48,20 +48,45 @@ def get_sheet_values(
     spreadsheet_id: str,
     sheet_range: str,
     user_id: str = DEVELOPMENT_USER_ID,
+    *,
+    formulas: bool = False,
 ) -> dict:
+    """The cells as they are shown, or with [formulas] as they were typed."""
     service = get_google_service("sheets", "v4", user_id)
     return (
         service.spreadsheets()
         .values()
-        .get(spreadsheetId=spreadsheet_id, range=sheet_range)
+        .get(
+            spreadsheetId=spreadsheet_id,
+            range=sheet_range,
+            valueRenderOption="FORMULA" if formulas else "FORMATTED_VALUE",
+        )
         .execute()
     )
 
 
-## Matches the exact column order webhooks.py's _row_from_payload writes
-## (date, amount, currency, type, category, description, reference,
-## recorded_by) — these must stay in lockstep, or every new sheet's
-## headers are scrambled relative to what actually lands under them.
+def update_sheet_cells(
+    spreadsheet_id: str,
+    cells: dict[str, str | int | float],
+    user_id: str = DEVELOPMENT_USER_ID,
+) -> dict:
+    """Changes single cells, given as {range: value}, in one request."""
+    service = get_google_service("sheets", "v4", user_id)
+    return (
+        service.spreadsheets()
+        .values()
+        .batchUpdate(
+            spreadsheetId=spreadsheet_id,
+            body={
+                "valueInputOption": "RAW",
+                "data": [{"range": cell, "values": [[value]]} for cell, value in cells.items()],
+            },
+        )
+        .execute()
+    )
+
+
+# What a new sheet starts with. sheet_columns.py finds the columns by these.
 TRANSACTION_HEADERS = ['Date', 'Amount', 'Currency', 'Type', 'Category', 'Description', 'Reference', 'Recorded By']
 
 # Column widths in pixels for each header above
@@ -152,6 +177,29 @@ def create_spreadsheet(
     ).execute()
 
     return spreadsheet
+
+
+def add_sheet_tab(spreadsheet_id: str, title: str, user_id: str = DEVELOPMENT_USER_ID) -> None:
+    service = get_google_service("sheets", "v4", user_id)
+    service.spreadsheets().batchUpdate(
+        spreadsheetId=spreadsheet_id,
+        body={"requests": [{"addSheet": {"properties": {"title": title}}}]},
+    ).execute()
+
+
+def widen_sheet_tab(spreadsheet_id: str, title: str, columns: int, user_id: str = DEVELOPMENT_USER_ID) -> None:
+    """Adds columns until the tab has at least [columns]; writing past the last one fails."""
+    for sheet in get_spreadsheet(spreadsheet_id, user_id).get("sheets", []):
+        properties = sheet["properties"]
+        short = columns - properties.get("gridProperties", {}).get("columnCount", columns)
+        if properties["title"] == title and short > 0:
+            service = get_google_service("sheets", "v4", user_id)
+            service.spreadsheets().batchUpdate(
+                spreadsheetId=spreadsheet_id,
+                body={"requests": [{"appendDimension": {
+                    "sheetId": properties["sheetId"], "dimension": "COLUMNS", "length": short,
+                }}]},
+            ).execute()
 
 
 def append_sheet_row(

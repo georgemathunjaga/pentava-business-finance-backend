@@ -7,9 +7,14 @@ from typing import Any
 
 from .google_sheets import get_sheet_values
 from .google_auth import DEVELOPMENT_USER_ID
+from .sheet_columns import SheetColumnsError, resolve_columns, tab_range
 
-# Matches the column order set in create_spreadsheet()
-_COLUMNS = ["date", "amount", "currency", "type", "category", "description", "reference", "recorded_by"]
+# What each field of the sheet is called in a report.
+_NAMES = {
+    "date": "date", "amount": "amount", "currency": "currency", "direction": "type",
+    "category": "category", "customer": "description", "reference": "reference",
+    "recordedBy": "recorded_by",
+}
 
 
 # ── Period helpers ────────────────────────────────────────────────────────────
@@ -40,11 +45,15 @@ def _in_range(row_date: str, start: date | None, end: date | None) -> bool:
 
 # ── Sheet parsing ─────────────────────────────────────────────────────────────
 
-def _parse_rows(raw_rows: list[list]) -> list[dict[str, Any]]:
+def _parse_rows(raw_rows: list[list], columns: dict[str, int]) -> list[dict[str, Any]]:
     rows = []
     for r in raw_rows:
-        padded = list(r) + [""] * (len(_COLUMNS) - len(r))
-        entry = dict(zip(_COLUMNS, padded))
+        if not any(str(cell).strip() for cell in r):
+            continue
+        entry: dict[str, Any] = {
+            name: r[columns[key]] if columns.get(key, len(r)) < len(r) else ""
+            for key, name in _NAMES.items()
+        }
         try:
             entry["amount"] = float(str(entry["amount"]).replace(",", "") or 0)
         except (ValueError, TypeError):
@@ -59,10 +68,15 @@ def fetch_transactions(
     spreadsheet_id: str,
     sheet_name: str = "Transactions",
     user_id: str = DEVELOPMENT_USER_ID,
+    mapping: dict[str, int] | None = None,
 ) -> list[dict[str, Any]]:
-    result = get_sheet_values(spreadsheet_id, f"{sheet_name}!A2:H", user_id)
-    raw = result.get("values", [])
-    return _parse_rows(raw)
+    raw = get_sheet_values(spreadsheet_id, tab_range(sheet_name), user_id).get("values", [])
+    if not raw:
+        return []
+    columns = resolve_columns(raw[0], mapping)
+    if "date" not in columns or "amount" not in columns:
+        raise SheetColumnsError("The sheet has no date or amount column. Review the columns in Data setup.")
+    return _parse_rows(raw[1:], columns)
 
 
 # ── Calculations ──────────────────────────────────────────────────────────────

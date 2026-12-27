@@ -613,6 +613,8 @@ const { id, payload } = await res.json(); // 201 Created
 | `ENCRYPTION_PUBLIC_KEY_PATH` | No | `keys/public.pem` | Path to RSA public key |
 | `ENCRYPTION_PRIVATE_KEY_PATH` | No | `keys/private.pem` | Path to RSA private key |
 | `ENCRYPTION_KEY_ID` | No | `local-v1` | Key identifier included in every envelope |
+| `DEVICE_JWT_SECRET` | No | made once and kept in `DATA_DIRECTORY` | Signs the credentials of linked phones. Changing it unlinks them all |
+| `WEBHOOK_SECRET` | No | — | Only for MoneyChat versions from before phones had their own credentials. Unset it to refuse them |
 
 **Generate encryption keys (run once):**
 ```bash
@@ -625,6 +627,18 @@ python run.py
 # or
 uvicorn pentava_finances.main:app --reload --port 8000
 ```
+
+## Linked phones
+
+A linked MoneyChat phone sends `Authorization: Bearer <access_token>`, from approving the pairing or from `POST /moneychat/device-sessions/refresh`. It can only reach the business it was linked to, and a revoked phone is refused at once.
+
+- `POST /webhooks/inbound/bulk` takes `{"events": [...]}`, up to 2,000 payments, each with date, amount, currency, type, category, description, reference and an optional transaction_cost. Each value goes in the column chosen in Data setup, or else the one whose heading fits. A payment whose reference is already in the sheet is left out. The answer has `appended` and `already_there`. `POST /webhooks/inbound` takes one as `payload`.
+- `GET /moneychat/invoices/open` returns the unpaid invoices as `items`, and `used_references`, the payment codes already on an invoice. It needs the `invoices:read` permission.
+- `POST /moneychat/invoices/payments` takes `invoice_number`, `reference` and `amount_minor`, and updates Amount Paid, Balance Due, Status and Payment References. The same payment is counted once. It needs `invoices:settle`.
+
+Phones linked before the invoice permissions existed get a 403 on the last two until they are linked again. A 422 means the owner has something to put right in the sheet, and a 502 or 503 is worth trying again.
+
+Writes to one sheet are done one at a time inside the process, so run a single worker.
 
 ## Business Boost
 
