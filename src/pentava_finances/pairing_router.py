@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from .device_tokens import DEVICE_ACCESS_TTL, issue_device_tokens, verify_device_token
 from .pairing import PAIRING_TTL, PairingSession, create_pairing_session, get_session
 from .identity import User, require_user
+from .app_data import PERMISSIONS as DATA_PERMISSIONS
 from .invoices import PERMISSIONS as INVOICE_PERMISSIONS
 from .transaction_events import transaction_event_stream
 from .reports import compute_report, fetch_transactions
@@ -33,7 +34,7 @@ businesses_router = APIRouter(prefix="/businesses", tags=["Businesses"])
 bearer_scheme = HTTPBearer(auto_error=False)
 
 # What the owner is asked to agree to on the phone.
-DEVICE_PERMISSIONS = ["transactions:ingest", "sync:status", *INVOICE_PERMISSIONS]
+DEVICE_PERMISSIONS = ["transactions:ingest", "sync:status", *INVOICE_PERMISSIONS, *DATA_PERMISSIONS]
 
 
 # ── Auth helpers ──────────────────────────────────────────────────────────────

@@ -638,6 +638,15 @@ A linked MoneyChat phone sends `Authorization: Bearer <access_token>`, from appr
 
 Phones linked before the invoice permissions existed get a 403 on the last two until they are linked again. A 422 means the owner has something to put right in the sheet, and a 502 or 503 is worth trying again.
 
+### Reading data
+
+These need the `records:read` permission and change nothing. A phone linked before it existed gets a 403 until it is linked again. Amounts are in cents and dates are `YYYY-MM-DD`.
+
+- `GET /moneychat/data/customers` returns `items`: `id`, `name`, `phone`, `email`, `contact_person`, `type`, `status` and `totals`, one per currency with `money_in_minor`, `money_out_minor`, `invoiced_minor`, `paid_minor` and `owed_minor`.
+- `GET /moneychat/data/invoices` returns every invoice as `items`: `number`, `customer_id`, `customer`, `items`, `currency`, `total_minor`, `paid_minor`, `balance_minor`, `status`, `issued` and `due`. Status is Overdue when money is still owed past the due date.
+- `GET /moneychat/data/transactions` returns `items`, newest first: `date`, `amount_minor`, `currency`, `direction` (income, expense or unknown), `category`, `description`, `reference` and `customer_id`. It takes `limit` (up to 1,000), `offset`, `customer_id`, `from` and `to`, and answers with `total` and `next_offset`.
+- `GET /moneychat/data/summary?period=today|week|month|year|all` returns money in, out and net, counts, `expenses_by_category`, a daily `trend` and `invoices_owed` per currency. Like the Reports page, the money totals add all currencies together.
+
 Writes to one sheet are done one at a time inside the process, so run a single worker.
 
 ## Business Boost

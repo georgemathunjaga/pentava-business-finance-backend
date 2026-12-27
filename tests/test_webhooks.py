@@ -316,3 +316,37 @@ def test_a_new_sheet_forgets_the_old_columns(client, monkeypatch):
         assert "column_mapping" not in changed and "record_tabs" not in changed
     finally:
         app.dependency_overrides.clear()
+
+
+# ── What the app may read ────────────────────────────────────────────────────
+
+def test_the_app_reads_customers_invoices_transactions_and_totals(client, invoices, sheets, monkeypatch):
+    monkeypatch.setattr(google_sheets, "get_spreadsheet", lambda *_: {
+        "sheets": [{"properties": {"title": title}} for title in sheets.tabs]})
+    sheets.tabs["Transactions"] = [
+        ["Date", "Amount", "Currency", "Type", "Category", "Description", "Reference", "Customer ID"],
+        ["2026-11-02", "1,500", "KES", "income", "sales", "JANE", "A1", "CUS-1"],
+        ["2026-11-03", "200", "KES", "expense", "fuel", "SHELL", "A2", ""],
+    ]
+    sheets.tabs["Customers"].append(["CUS-1", "", ""])
+    headers = phone(("records:read",))
+
+    customer, = client.get("/moneychat/data/customers", headers=headers).json()["items"]
+    assert customer["name"] == "Jane Wanjiru"
+    assert customer["totals"] == [{"currency": "KES", "money_in_minor": 150000, "money_out_minor": 0,
+                                   "invoiced_minor": 540000, "paid_minor": 90000, "owed_minor": 450000}]
+    listed = client.get("/moneychat/data/invoices", headers=headers).json()["items"]
+    assert [item["number"] for item in listed] == ["INV-1", "INV-2", "INV-3"]
+    page = client.get("/moneychat/data/transactions?limit=1", headers=headers).json()
+    assert (page["total"], page["next_offset"], page["items"][0]["reference"]) == (2, 1, "A2")
+    mine = client.get("/moneychat/data/transactions?customer_id=CUS-1", headers=headers).json()
+    assert [item["reference"] for item in mine["items"]] == ["A1"]
+    totals = client.get("/moneychat/data/summary?period=all", headers=headers).json()
+    assert (totals["money_in_minor"], totals["money_out_minor"], totals["net_minor"]) == (150000, 20000, 130000)
+    assert totals["invoices_owed"][0]["owed_minor"] == 450000
+
+
+def test_reading_needs_its_own_permission(client, invoices):
+    for path in ("customers", "invoices", "transactions", "summary"):
+        assert client.get(f"/moneychat/data/{path}", headers=phone(BOTH)).status_code == 403
+        assert client.get(f"/moneychat/data/{path}").status_code == 401
